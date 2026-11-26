@@ -34,72 +34,53 @@ fn default_presets() -> std::collections::BTreeMap<u8, String> {
     .collect()
 }
 
-/// 最小 HTTP PUT 上传 JPEG(抓拍上传用)。仅支持 http://(https 需 TLS,本工具不引入重依赖)。
-///
-/// 含基本 SSRF 防护:拒绝环回/链路本地/私网/组播地址(测试工具场景下上传目标应为受控采集服务)。
-/// 用裸 TCP 手写请求,避免给压测链路(依赖本 crate)引入 HTTP 客户端。
+/// 通过 HTTP/HTTPS PUT 上传 JPEG，使用系统信任的证书并保留目标地址限制。
 async fn http_put_jpeg(url: &str, body: &[u8]) -> Result<()> {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .connect_timeout(std::time::Duration::from_secs(5))
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|error| Error::Gb28181(format!("上传客户端初始化失败: {error}")))?;
+    http_put_jpeg_with_client(&client, url, body).await
+}
 
-    let rest = url
-        .strip_prefix("http://")
-        .ok_or_else(|| Error::Gb28181("抓拍上传仅支持 http:// URL".into()))?;
-    let (authority, path) = match rest.find('/') {
-        Some(i) => (&rest[..i], &rest[i..]),
-        None => (rest, "/"),
-    };
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((h, p)) => (
-            h.to_string(),
-            p.parse::<u16>()
-                .map_err(|_| Error::Gb28181("上传 URL 端口非法".into()))?,
-        ),
-        None => (authority.to_string(), 80),
-    };
-    reject_ssrf(&host)?;
+async fn http_put_jpeg_with_client(client: &reqwest::Client, url: &str, body: &[u8]) -> Result<()> {
+    let url = reqwest::Url::parse(url)
+        .map_err(|error| Error::Gb28181(format!("上传 URL 非法: {error}")))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(Error::Gb28181(
+            "抓拍上传仅支持 http:// 或 https:// URL".into(),
+        ));
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(Error::Gb28181("上传 URL 不允许携带 userinfo".into()));
+    }
+    let host = url
+        .host_str()
+        .ok_or_else(|| Error::Gb28181("上传 URL 缺少主机".into()))?;
+    reject_ssrf(host.trim_matches(['[', ']']))?;
 
-    let req = format!(
-        "PUT {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: image/jpeg\r\n\
-         Content-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
-    let mut stream = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        tokio::net::TcpStream::connect((host.as_str(), port)),
-    )
-    .await
-    .map_err(|_| Error::Gb28181("上传连接超时".into()))?
-    .map_err(|e| Error::Gb28181(format!("上传连接失败: {e}")))?;
-    stream
-        .write_all(req.as_bytes())
+    let response = client
+        .put(url)
+        .header(reqwest::header::CONTENT_TYPE, "image/jpeg")
+        .body(body.to_vec())
+        .send()
         .await
-        .map_err(|e| Error::Gb28181(format!("上传写入失败: {e}")))?;
-    stream
-        .write_all(body)
-        .await
-        .map_err(|e| Error::Gb28181(format!("上传写入失败: {e}")))?;
-
-    let mut resp = Vec::new();
-    let _ = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        stream.read_to_end(&mut resp),
-    )
-    .await;
-    // 解析状态行首行 "HTTP/1.1 2xx"。
-    let head = String::from_utf8_lossy(&resp);
-    let ok = head
-        .lines()
-        .next()
-        .and_then(|l| l.split_whitespace().nth(1))
-        .and_then(|c| c.parse::<u16>().ok())
-        .map(|c| (200..300).contains(&c))
-        .unwrap_or(false);
-    if ok {
+        .map_err(|error| {
+            if error.is_timeout() {
+                Error::Gb28181(format!("上传超时: {error}"))
+            } else {
+                Error::Gb28181(format!("上传请求失败: {error}"))
+            }
+        })?;
+    if response.status().is_success() {
         Ok(())
     } else {
         Err(Error::Gb28181(format!(
-            "上传响应非 2xx: {}",
-            head.lines().next().unwrap_or("")
+            "上传响应非 2xx: HTTP {}",
+            response.status()
         )))
     }
 }
@@ -6317,43 +6298,212 @@ y=0100000099\r\n";
         assert!(reject_ssrf("upload.example.com").is_ok());
     }
 
-    #[tokio::test]
-    async fn 抓拍上传_协议格式与2xx判定() {
-        // 起一个本地 TCP 服务模拟采集端(回 200),用 127.0.0.1 直连绕过 SSRF(仅测协议)。
+    fn snapshot_test_tls_acceptor() -> tokio_rustls::TlsAcceptor {
+        use tokio_rustls::rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+        use tokio_rustls::{rustls, TlsAcceptor};
+
+        // 仅供本地测试的 CA/证书/私钥；生产客户端必须拒绝这张不受信任的证书。
+        let cert = CertificateDer::from(
+            include_bytes!("../tests/fixtures/snapshot-upload-cert.der").to_vec(),
+        );
+        let key = PrivatePkcs8KeyDer::from(
+            include_bytes!("../tests/fixtures/snapshot-upload-key.der").to_vec(),
+        );
+        let config = rustls::ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key.into())
+            .unwrap();
+        TlsAcceptor::from(Arc::new(config))
+    }
+
+    async fn snapshot_test_request<S>(mut stream: S, status: u16) -> Vec<u8>
+    where
+        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 1024];
+        loop {
+            let size = stream.read(&mut buffer).await.unwrap();
+            assert!(size > 0, "上传请求提前结束");
+            request.extend_from_slice(&buffer[..size]);
+            if let Some(end) = request.windows(4).position(|bytes| bytes == b"\r\n\r\n") {
+                let headers = String::from_utf8_lossy(&request[..end]).to_ascii_lowercase();
+                let length: usize = headers
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length: "))
+                    .expect("JPEG 上传必须携带 Content-Length")
+                    .parse()
+                    .unwrap();
+                if request.len() >= end + 4 + length {
+                    break;
+                }
+            }
+        }
+        stream.write_all(format!(
+            "HTTP/1.1 {status} Test\r\nContent-Length: 0\r\nLocation: http://localhost:1/redirected\r\nConnection: close\r\n\r\n"
+        ).as_bytes()).await.unwrap();
+        stream.flush().await.unwrap();
+        request
+    }
+
+    async fn snapshot_test_server(
+        status: u16,
+        https: bool,
+    ) -> (SocketAddr, tokio::task::JoinHandle<Vec<u8>>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let srv = tokio::spawn(async move {
-            let (mut s, _) = listener.accept().await.unwrap();
-            let mut buf = vec![0u8; 1024];
-            let n = s.read(&mut buf).await.unwrap();
-            let req = String::from_utf8_lossy(&buf[..n]).to_string();
-            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+        let acceptor = https.then(snapshot_test_tls_acceptor);
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            if let Some(acceptor) = acceptor {
+                match acceptor.accept(stream).await {
+                    Ok(stream) => snapshot_test_request(stream, status).await,
+                    Err(_) => Vec::new(), // 不受信任证书应在 HTTP 请求前被拒绝。
+                }
+            } else {
+                snapshot_test_request(stream, status).await
+            }
+        });
+        (addr, server)
+    }
+
+    fn assert_snapshot_put(request: &[u8], host: &str, path: &str, jpeg: &[u8]) {
+        let header_end = request
+            .windows(4)
+            .position(|bytes| bytes == b"\r\n\r\n")
+            .unwrap();
+        let headers = String::from_utf8_lossy(&request[..header_end]);
+        assert!(headers.starts_with(&format!("PUT {path} HTTP/1.1\r\n")));
+        let headers = headers.to_ascii_lowercase();
+        assert!(headers.lines().any(|line| line == format!("host: {host}")));
+        assert!(headers.contains("content-type: image/jpeg"));
+        assert_eq!(&request[header_end + 4..], jpeg);
+    }
+
+    #[tokio::test]
+    async fn 抓拍上传_https必须进入tls校验() {
+        let (addr, server) = snapshot_test_server(200, true).await;
+
+        let error = http_put_jpeg(
+            &format!("https://localhost:{}/snap.jpg", addr.port()),
+            b"jpeg",
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("上传请求失败"),
+            "应进入 TLS 连接而非拒绝 HTTPS: {error}"
+        );
+        let request = tokio::time::timeout(std::time::Duration::from_secs(2), server)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(request.is_empty(), "不受信任的 TLS 连接不得发送 JPEG");
+    }
+
+    #[tokio::test]
+    async fn 抓拍上传_协议格式与2xx判定() {
+        let jpeg: &[u8] = &[0xFF, 0xD8, 0xFF, 0xD9];
+        for status in [200, 201, 204] {
+            let (addr, server) = snapshot_test_server(status, false).await;
+            let host = format!("localhost:{}", addr.port());
+            http_put_jpeg(&format!("http://{host}/snap.jpg"), jpeg)
                 .await
                 .unwrap();
-            req
-        });
-        // http_put_jpeg 对 127.0.0.1 会被 SSRF 拒绝(安全设计),此处直接建连验证 PUT 报文格式与 2xx。
+            let request = server.await.unwrap();
+            assert_snapshot_put(&request, &host, "/snap.jpg", jpeg);
+        }
+    }
+
+    #[tokio::test]
+    async fn 抓拍上传_https上传jpeg并保留路径与查询参数() {
+        let (addr, server) = snapshot_test_server(201, true).await;
+        // 仅在本测试客户端中信任测试 CA；生产客户端仍使用系统证书校验。
+        let ca = reqwest::Certificate::from_der(include_bytes!(
+            "../tests/fixtures/snapshot-upload-ca.der"
+        ))
+        .unwrap();
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .tls_certs_only([ca])
+            .resolve("upload.example.test", addr)
+            .timeout(std::time::Duration::from_secs(2))
+            .build()
+            .unwrap();
+        let host = format!("upload.example.test:{}", addr.port());
+        let path = "/snap%20shot.jpg?token=test%2Fsignature";
         let jpeg: &[u8] = &[0xFF, 0xD8, 0xFF, 0xD9];
-        let head = format!(
-            "PUT /snap.jpg HTTP/1.1\r\nHost: {addr}\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            jpeg.len()
-        );
-        let mut c = tokio::net::TcpStream::connect(addr).await.unwrap();
-        c.write_all(head.as_bytes()).await.unwrap();
-        c.write_all(jpeg).await.unwrap();
-        let mut resp = Vec::new();
-        let _ = c.read_to_end(&mut resp).await;
-        assert!(String::from_utf8_lossy(&resp).contains("200"));
-
-        let req = srv.await.unwrap();
-        assert!(req.starts_with("PUT /snap.jpg HTTP/1.1"));
-        assert!(req.contains("Content-Type: image/jpeg"));
-
-        // 且 http_put_jpeg 对环回目标必须拒绝(SSRF 防护生效)。
-        assert!(http_put_jpeg(&format!("http://{addr}/x.jpg"), jpeg)
+        http_put_jpeg_with_client(&client, &format!("https://{host}{path}"), jpeg)
             .await
-            .is_err());
+            .unwrap();
+        let request = server.await.unwrap();
+        assert_snapshot_put(&request, &host, path, jpeg);
+    }
+
+    #[tokio::test]
+    async fn 抓拍上传_拒绝重定向与非2xx状态() {
+        for status in [302, 307, 400, 500] {
+            let (addr, server) = snapshot_test_server(status, false).await;
+            let url = format!("http://localhost:{}/snap.jpg", addr.port());
+            let error = http_put_jpeg(&url, b"jpeg").await.unwrap_err().to_string();
+            assert!(
+                error.contains(&format!("上传响应非 2xx: HTTP {status}")),
+                "{error}"
+            );
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn 抓拍上传_拒绝非法url与受限目标() {
+        for (url, expected) in [
+            ("not a URL", "上传 URL 非法"),
+            (
+                "ftp://upload.example.test/snap.jpg",
+                "仅支持 http:// 或 https://",
+            ),
+            (
+                "https://user:pass@upload.example.test/snap.jpg",
+                "不允许携带 userinfo",
+            ),
+            ("http://127.0.0.1/snap.jpg", "属受限地址"),
+            ("https://127.0.0.1/snap.jpg", "属受限地址"),
+            ("https://[::1]/snap.jpg", "属受限地址"),
+        ] {
+            let error = http_put_jpeg(url, b"jpeg").await.unwrap_err().to_string();
+            assert!(error.contains(expected), "{url}: {error}");
+        }
+    }
+
+    #[tokio::test]
+    async fn 抓拍上传_无响应时报告超时() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!(
+            "http://localhost:{}/snap.jpg",
+            listener.local_addr().unwrap().port()
+        );
+        let (release, wait) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let _ = wait.await;
+            drop(stream);
+        });
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(std::time::Duration::from_millis(100))
+            .build()
+            .unwrap();
+        let error = http_put_jpeg_with_client(&client, &url, b"jpeg")
+            .await
+            .unwrap_err()
+            .to_string();
+        release.send(()).unwrap();
+        server.await.unwrap();
+        assert!(error.contains("上传超时"), "{error}");
     }
 
     /// 多通道目录(FR-34):载入模板后 Catalog 查询枚举全部节点,含层级 ParentID/Parental。

@@ -21,6 +21,7 @@ sha2 = "0.10"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 common    = { path = "../common" }
 sip-core  = { path = "../sip-core" }
 media-rtp = { path = "../media-rtp" }
