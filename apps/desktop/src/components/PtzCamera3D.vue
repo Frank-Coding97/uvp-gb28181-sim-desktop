@@ -12,7 +12,7 @@
 // 注意:盘面是第三视角(观察者在球机外部),若按"俯视顺时针"去转,按"右"键镜头在画面上
 // 反而向左摆 —— 与看实景/看方向键的通感相反,故此处以画面为准(见 headingVector 注释)。
 // props 由页面按命令积分得出，组件内再用临界阻尼弹簧跟随，消除离散更新带来的顿挫。
-import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -45,6 +45,7 @@ const props = withDefaults(defineProps<{
 
 const host = ref<HTMLDivElement | null>(null);
 const webglError = ref("");
+const sceneReady = ref(false);
 
 const WIDE_HFOV_DEG = 58;          // 1× 时水平视场角（典型 4.8mm 广角端）
 const SENSOR_ASPECT = 16 / 9;
@@ -894,6 +895,7 @@ function frame(time: number): void {
   const orbiting = controls?.update() ?? false;
 
   renderer.render(scene, viewCamera);
+  sceneReady.value = true;
   if ((moving || pulsing || orbiting) && isActiveView) {
     animationFrame = requestAnimationFrame(frame);
   } else {
@@ -902,8 +904,19 @@ function frame(time: number): void {
 }
 
 function requestRender(): void {
-  if (!isActiveView || animationFrame !== 0) return;
+  if (!isActiveView || !renderer || animationFrame !== 0) return;
   animationFrame = requestAnimationFrame(frame);
+}
+
+function scheduleScene(): void {
+  if (!isActiveView || webglError.value || animationFrame !== 0) return;
+  // 先给页面一帧绘制控件，再执行同步的 WebGL 初始化。
+  animationFrame = requestAnimationFrame(() => {
+    animationFrame = requestAnimationFrame(() => {
+      animationFrame = 0;
+      buildScene();
+    });
+  });
 }
 
 function resize(): void {
@@ -1006,16 +1019,16 @@ watch(() => props.interactive, (value) => {
   if (controls) controls.enabled = value;
 });
 
-onMounted(async () => {
-  await nextTick();
+onMounted(() => {
   motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   reducedMotion = motionQuery.matches;
   motionQuery.addEventListener("change", onMotionPreference);
-  buildScene();
+  scheduleScene();
 });
 onActivated(() => {
   isActiveView = true;
-  requestRender();
+  if (renderer) requestRender();
+  else scheduleScene();
 });
 onDeactivated(() => {
   isActiveView = false;
@@ -1027,8 +1040,9 @@ onUnmounted(disposeScene);
 
 <template>
   <div ref="host" class="ptz-camera-3d" :class="{ interactive }" @dblclick="resetView">
-    <div v-if="hint" class="hint">{{ hint }}</div>
     <div v-if="webglError" class="webgl-error">{{ webglError }}</div>
+    <div v-else-if="!sceneReady" class="scene-loading" role="status">正在加载 3D 模型…</div>
+    <div v-else-if="hint" class="hint">{{ hint }}</div>
   </div>
 </template>
 
@@ -1043,6 +1057,15 @@ onUnmounted(disposeScene);
 .ptz-camera-3d.interactive { pointer-events: auto; cursor: grab; }
 .ptz-camera-3d.interactive:active { cursor: grabbing; }
 .ptz-camera-3d :deep(canvas) { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+.scene-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(218, 232, 251, 0.82);
+  font-size: 13px;
+  pointer-events: none;
+}
 .hint {
   position: absolute;
   left: 20px;
