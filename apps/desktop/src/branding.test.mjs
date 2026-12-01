@@ -17,9 +17,17 @@ test("应用、窗口和页面使用模拟器完整名称，沿用原数据与�
   assert.match(await read("apps/desktop/index.html"), /<title>UVP GB28181 Sim Desktop<\/title>/);
   for (const path of ["apps/desktop/src/App.vue", "apps/desktop/src/views/Settings.vue"]) {
     assert.match(await read(path), /__APP_NAME__/);
-    assert.match(await read(path), /\{\{ appName \}\}/);
   }
+  assert.match(await read("apps/desktop/src/views/Settings.vue"), /\{\{ appName \}\}/);
   assert.match(await read("apps/desktop/vite.config.ts"), /__APP_NAME__: JSON.stringify\(tauriConf.productName\)/);
+});
+
+test("侧栏使用紧凑品牌标题，完整名称保留悬停提示", async () => {
+  const app = await read("apps/desktop/src/App.vue");
+  assert.match(app, /class="brand" :title="appName"/);
+  assert.match(app, /class="brand-title">GB28181 Sim<\/div>/);
+  assert.match(app, /class="brand-sub">桌面端模拟器 · 压测<\/div>/);
+  assert.match(app, /\.brand-title\s*\{[^}]*white-space: nowrap/);
 });
 
 test("macOS 应用目录、卷名和归档名称均取自产品名", async () => {

@@ -428,13 +428,13 @@ const themeOverrides = {
           <div class="shell">
             <!-- 侧边栏 -->
             <aside class="sidebar">
-              <div class="brand">
+              <div class="brand" :title="appName">
                 <div class="brand-logo">
                   <img :src="appIconUrl" alt="UVP" />
                 </div>
                 <div>
-                  <div class="brand-title">{{ appName }}</div>
-                  <div class="brand-sub">国标设备模拟 · 压测</div>
+                  <div class="brand-title">GB28181 Sim</div>
+                  <div class="brand-sub">桌面端模拟器 · 压测</div>
                 </div>
               </div>
               <n-menu
@@ -569,8 +569,8 @@ const themeOverrides = {
   box-shadow: 0 4px 12px var(--accent-glow);
 }
 .brand-logo img { width: 38px; height: 38px; display: block; }
-.brand-title { max-width: 142px; font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--text-primary); }
-.brand-sub { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+.brand-title { font-size: 15px; font-weight: 700; line-height: 1.4; white-space: nowrap; color: var(--text-primary); }
+.brand-sub { font-size: 10px; color: var(--text-tertiary); margin-top: 4px; white-space: nowrap; }
 .sidebar-footer {
   margin-top: auto; padding: 14px 20px; font-size: 11px;
   color: var(--text-tertiary); border-top: 1px solid var(--border-default);
