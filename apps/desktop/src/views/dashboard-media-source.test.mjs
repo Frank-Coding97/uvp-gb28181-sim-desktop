@@ -86,3 +86,57 @@ assert.match(setMediaMode, /loadBuiltinVideoSource\(\)/, "没有历史文件时�
 
 const fileSourceButton = source.match(/<button v-else-if="mediaMode === 'file'"[\s\S]*?<\/button>/)?.[0] ?? "";
 assert.match(fileSourceButton, /@click="pickVideoFile"/, "打开文件选择框应只由文件名那一行触发");
+
+// 用户选过本地视频后，仍应能通过独立入口恢复首页默认内置视频。
+const restoreBuiltin = source.match(/async function restoreBuiltinVideoSource\(\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+assert.ok(restoreBuiltin, "应存在恢复默认视频的处理函数");
+assert.match(restoreBuiltin, /loadBuiltinVideoSource\(\)/, "恢复默认视频应复用内置视频路径加载逻辑");
+assert.match(restoreBuiltin, /form\.value\.video_source\s*=\s*source/, "恢复默认视频应更新当前视频源");
+assert.match(restoreBuiltin, /lastFileSource\.value\s*=\s*source/, "恢复默认视频应更新最近使用的视频源");
+assert.match(restoreBuiltin, /persistForm\(\)/, "恢复默认视频后应持久化配置");
+const restoreBuiltinButton = source.match(/<n-button[^>]*class="restore-builtin-button"[\s\S]*?<\/n-button>/)?.[0] ?? "";
+assert.match(restoreBuiltinButton, /@click="restoreBuiltinVideoSource"/, "视频文件区应提供恢复默认入口");
+assert.match(restoreBuiltinButton, /v-if="mediaMode === 'file'"/, "恢复默认入口只应出现在视频文件模式");
+assert.match(restoreBuiltinButton, /:disabled="deviceLive"/, "设备运行中应禁用恢复默认入口");
+
+const runRestore = new Function("state", `
+  const { deviceLive, isTauri, message, loadBuiltinVideoSource, mediaMode, form, lastFileSource, persistForm } = state;
+  return (async function () { ${restoreBuiltin} })();
+`);
+function restoreState() {
+  const state = {
+    deviceLive: { value: false },
+    isTauri: true,
+    message: { info() {}, warning() {} },
+    loadBuiltinVideoSource: async () => "/resources/builtin-camera.mp4",
+    mediaMode: { value: "file" },
+    form: { value: { video_source: "/videos/custom.mp4" } },
+    lastFileSource: { value: "/videos/custom.mp4" },
+    savedSources: [],
+  };
+  return { ...state, persistForm: () => state.savedSources.push(state.form.value.video_source) };
+}
+
+const restored = restoreState();
+await runRestore(restored);
+assert.equal(restored.form.value.video_source, "/resources/builtin-camera.mp4", "应将自选视频恢复为内置视频");
+assert.equal(restored.lastFileSource.value, restored.form.value.video_source, "切换来源模式后也应记住恢复的默认视频");
+assert.deepEqual(restored.savedSources, ["/resources/builtin-camera.mp4"], "保存的配置应使用默认视频路径");
+
+for (const scenario of ["running", "startedWhileLoading", "unavailable", "changedMode"]) {
+  const state = restoreState();
+  if (scenario === "running") state.deviceLive.value = true;
+  if (scenario === "unavailable") state.loadBuiltinVideoSource = async () => null;
+  if (scenario === "startedWhileLoading") state.loadBuiltinVideoSource = async () => {
+    state.deviceLive.value = true;
+    return "/resources/builtin-camera.mp4";
+  };
+  if (scenario === "changedMode") state.loadBuiltinVideoSource = async () => {
+    state.mediaMode.value = "camera";
+    return "/resources/builtin-camera.mp4";
+  };
+  await runRestore(state);
+  assert.equal(state.form.value.video_source, "/videos/custom.mp4", `${scenario} 时应保留当前视频源`);
+  assert.equal(state.lastFileSource.value, "/videos/custom.mp4", `${scenario} 时不应改写最近使用文件`);
+  assert.deepEqual(state.savedSources, [], `${scenario} 时不应保存配置`);
+}

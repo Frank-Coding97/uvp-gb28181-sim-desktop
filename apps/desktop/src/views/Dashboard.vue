@@ -828,6 +828,23 @@ async function applyBuiltinVideoSource() {
   }
 }
 
+async function restoreBuiltinVideoSource() {
+  if (deviceLive.value) return;
+  if (!isTauri) {
+    message.info("请在桌面应用中恢复默认视频");
+    return;
+  }
+  const source = await loadBuiltinVideoSource();
+  if (deviceLive.value || mediaMode.value !== "file") return;
+  if (!source) {
+    message.warning("内置默认视频不可用，请选择本地视频文件");
+    return;
+  }
+  form.value.video_source = source;
+  lastFileSource.value = source;
+  persistForm();
+}
+
 async function pickVideoFile() {
   if (!isTauri) {
     message.info("浏览器预览不能读取本机文件，请在桌面应用中选择");
@@ -1209,6 +1226,7 @@ onUnmounted(() => {
               <span v-if="!deviceLive" class="file-source-action">{{ form.video_source.trim() ? "更换" : "选择" }}</span>
             </button>
           </div>
+          <n-button v-if="mediaMode === 'file'" class="restore-builtin-button" size="large" secondary :disabled="deviceLive" @click="restoreBuiltinVideoSource">恢复默认</n-button>
           <div v-if="mediaMode === 'camera' || mediaMode === 'screen'" class="source-picker audio-picker" :title="audioPickerHint">
             <n-select
               v-model:value="selectedAudio"
@@ -1749,6 +1767,7 @@ onUnmounted(() => {
 .file-source:hover:not(:disabled) .file-source-action { background: rgba(56, 132, 255, .16); }
 .source-icon-button { flex: 0 0 auto; margin-left: auto; color: var(--text-secondary); }
 .source-probe-button { flex: 0 0 auto; font-weight: 600; }
+.restore-builtin-button { flex: 0 0 auto; }
 .source-feedback { overflow: hidden; color: var(--text-secondary); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
 .media-preparation { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 25px; padding: 4px 8px; border-radius: 6px; background: var(--accent-dim); color: var(--text-secondary); font-size: 10.5px; }
 .source-hint { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 25px; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--warning) 12%, transparent); color: var(--warning); font-size: 10.5px; }
