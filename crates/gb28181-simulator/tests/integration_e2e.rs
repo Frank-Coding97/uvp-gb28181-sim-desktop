@@ -116,6 +116,7 @@ async fn test_device_registration_and_preview() {
         register_expires_secs: 3_600,
         heartbeat_interval_secs: 60,
         heartbeat_fail_threshold: 3,
+        catalog_page_size: None,
         channels: vec![],
         device_info: DeviceInfo {
             device_name: "测试设备".into(),

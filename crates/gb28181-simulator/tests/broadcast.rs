@@ -31,6 +31,7 @@ fn config(platform_port: u16, audio: AudioTransport) -> DeviceConfig {
         register_expires_secs: 3_600,
         heartbeat_interval_secs: 60,
         heartbeat_fail_threshold: 3,
+        catalog_page_size: None,
         channels: vec![ChannelConfig {
             channel_id: DeviceId::new(CHANNEL_ID).unwrap(),
             name: "Camera-1".into(),

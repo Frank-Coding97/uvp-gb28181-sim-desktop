@@ -507,6 +507,9 @@ pub struct DeviceSettings {
     pub register_expires_secs: u32,
     pub heartbeat_interval_secs: u64,
     pub heartbeat_fail_threshold: u32,
+    /// Catalog 查询每包目录项上限；None 保留自动按字节预算分包。
+    #[serde(default)]
+    pub catalog_page_size: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -620,6 +623,7 @@ impl Default for DesktopConfigV2 {
                 register_expires_secs: 3_600,
                 heartbeat_interval_secs: 60,
                 heartbeat_fail_threshold: 3,
+                catalog_page_size: None,
             },
             network: NetworkSettings {
                 bind_mode: BindMode::Auto,
@@ -698,6 +702,13 @@ impl DesktopConfigV2 {
         }
         if self.device.heartbeat_fail_threshold == 0 {
             return Err("连续心跳失败阈值必须大于 0".into());
+        }
+        if self
+            .device
+            .catalog_page_size
+            .is_some_and(|size| !(1..=10_000).contains(&size))
+        {
+            return Err("目录每包条数必须为 1～10000 的整数".into());
         }
         self.media.validate()?;
         self.osd.validate()?;
@@ -857,6 +868,42 @@ mod tests {
             bytes
         );
         assert_eq!(serde_json::to_value(store.load().unwrap()).unwrap(), loaded);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn 目录分页配置兼容旧文件并持久化和校验() {
+        let path = temp_config_path("catalog-pagination.json");
+        let store = ConfigStore::new(path.clone());
+        let config = DesktopConfigV2::default();
+        let mut legacy = serde_json::to_value(&config).unwrap();
+        legacy["device"]
+            .as_object_mut()
+            .unwrap()
+            .remove("catalog_page_size");
+        let mut config: DesktopConfigV2 = serde_json::from_value(legacy).unwrap();
+        assert_eq!(config.device.catalog_page_size, None);
+        for limit in [Some(1), Some(10_000), None] {
+            config.device.catalog_page_size = limit;
+            config = store.save(&config).unwrap();
+            assert_eq!(store.load().unwrap().device.catalog_page_size, limit);
+        }
+        for limit in [0, 10_001] {
+            config.device.catalog_page_size = Some(limit);
+            assert!(store.save(&config).unwrap_err().contains("目录"));
+            assert_eq!(store.load().unwrap().device.catalog_page_size, None);
+        }
+        let mut invalid = serde_json::to_value(&config).unwrap();
+        for value in [
+            serde_json::json!(-1),
+            serde_json::json!(1.5),
+            serde_json::json!("5"),
+        ] {
+            invalid["device"]["catalog_page_size"] = value;
+            assert!(serde_json::from_value::<DesktopConfigV2>(invalid.clone()).is_err());
+        }
+        store.reset().unwrap();
+        assert_eq!(store.load().unwrap().device.catalog_page_size, None);
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

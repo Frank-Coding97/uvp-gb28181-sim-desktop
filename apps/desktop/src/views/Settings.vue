@@ -137,6 +137,13 @@ const mediaAdvancedOpen = ref(false);
 const localIpOptions = ref<LocalIpOption[]>([]);
 const localIpLoading = ref(false);
 const localIpError = ref("");
+const catalogPaginationMode = computed({
+  get: () => deviceDraft.value?.catalog_page_size === null ? "auto" : "limited",
+  set: (mode: string) => {
+    if (!deviceDraft.value || locked.value) return;
+    deviceDraft.value.catalog_page_size = mode === "auto" ? null : 1;
+  },
+});
 
 function sameDeviceDraft(left: DeviceSettings, right: DeviceSettings): boolean {
   return left.device_id === right.device_id
@@ -150,7 +157,8 @@ function sameDeviceDraft(left: DeviceSettings, right: DeviceSettings): boolean {
     && left.camera_type === right.camera_type
     && left.register_expires_secs === right.register_expires_secs
     && left.heartbeat_interval_secs === right.heartbeat_interval_secs
-    && left.heartbeat_fail_threshold === right.heartbeat_fail_threshold;
+    && left.heartbeat_fail_threshold === right.heartbeat_fail_threshold
+    && left.catalog_page_size === right.catalog_page_size;
 }
 
 function sameNetworkDraft(left: NetworkSettings, right: NetworkSettings): boolean {
@@ -441,6 +449,10 @@ function validateDraft(): string | null {
   if (device.register_expires_secs < 3600) return "注册有效期不得短于 3600 秒";
   if (device.heartbeat_interval_secs < 1) return "心跳间隔必须大于 0 秒";
   if (device.heartbeat_fail_threshold < 1) return "连续心跳失败阈值必须大于 0";
+  if (device.catalog_page_size !== null && (!Number.isInteger(device.catalog_page_size)
+    || device.catalog_page_size < 1 || device.catalog_page_size > 10000)) {
+    return "目录每包条数必须为 1～10000 的整数";
+  }
   // 硬件版本会直接拼进 DeviceInfo XML，长度与 XML 元字符都要挡住。
   if (device.hardware_version.trim().length > 64) return "硬件版本不得超过 64 个字符";
   if (/[<>&]/.test(device.hardware_version)) return "硬件版本不能包含 < > & 字符";
@@ -586,8 +598,23 @@ function setBindMode(mode: BindMode) {
             <label class="field"><span>注册有效期（秒）</span><input v-model.number="deviceDraft.register_expires_secs" type="number" min="3600" :disabled="locked" /></label>
             <label class="field"><span>心跳间隔（秒）</span><input v-model.number="deviceDraft.heartbeat_interval_secs" type="number" min="1" :disabled="locked" /></label>
             <label class="field"><span>连续心跳失败阈值</span><input v-model.number="deviceDraft.heartbeat_fail_threshold" type="number" min="1" :disabled="locked" /></label>
-            <button class="future-field" disabled>目录分页（后续阶段）</button>
           </div>
+
+          <div class="section-label">目录分页</div>
+          <div class="field-grid two">
+            <label class="field">
+              <span>分包方式</span>
+              <select v-model="catalogPaginationMode" :disabled="locked">
+                <option value="auto">自动分包（默认）</option>
+                <option value="limited">限制每包条数</option>
+              </select>
+            </label>
+            <label v-if="catalogPaginationMode === 'limited'" class="field">
+              <span>每包最多条数</span>
+              <input v-model.number="deviceDraft.catalog_page_size" type="number" min="1" max="10000" step="1" :disabled="locked" />
+            </label>
+          </div>
+          <p class="charset-hint">用于平台查询设备目录。条数为上限，报文较大时可能提前分包；保存后下次启动设备生效。</p>
 
           <div class="section-label">安装信息与摄像头类型</div>
           <div class="field-grid two">
@@ -917,7 +944,6 @@ function setBindMode(mode: BindMode) {
 .field { display: flex; flex-direction: column; gap: 6px; color: var(--text-secondary); font-size: 12px; }
 .field input, .field select { width: 100%; min-height: 34px; padding: 7px 10px; border: 1px solid var(--border-default); border-radius: 8px; outline: none; background: rgba(255,255,255,.58); color: var(--text-primary); }
 .field input:focus, .field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
-.future-field { min-height: 57px; border: 1px dashed var(--border-default); border-radius: 8px; background: rgba(255,255,255,.3); color: var(--text-tertiary); }
 .info-note, .capability-card { padding: 12px; border-radius: 9px; background: var(--accent-dim); color: var(--text-secondary); font-size: 11px; line-height: 1.6; }
 .capability-card { display: flex; flex-direction: column; gap: 14px; }
 .capability-card strong { color: var(--text-primary); font-size: 14px; }

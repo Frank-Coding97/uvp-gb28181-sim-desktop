@@ -13,8 +13,8 @@ assert.match(source, /video_fps/, "视频 FPS 必须接入有效 DTO");
 assert.match(source, /bind_mode/, "绑定模式必须接入有效 DTO");
 assert.match(source, /sip_trace/, "SIP trace 必须接入有效 DTO");
 assert.match(source, /min="3600"/, "前端应与 Rust 一致拒绝小于 3600 秒的注册有效期");
-assert.match(source, /后续阶段/, "未实现能力必须明确标注后续阶段");
-assert.match(source, /disabled[^>]*>目录分页/, "目录分页必须显示但禁用");
+assert.doesNotMatch(source, /目录分页（后续阶段）/, "目录分页已接入配置，不应继续显示禁用占位");
+assert.match(source, /deviceDraft.catalog_page_size/, "目录分页必须绑定有效配置");
 // 硬件版本已落地（批次 5）：从「后续阶段」占位改成可编辑输入，绑定 deviceDraft。
 assert.match(
   source,

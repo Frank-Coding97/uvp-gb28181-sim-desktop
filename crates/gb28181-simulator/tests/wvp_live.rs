@@ -30,6 +30,7 @@ fn wvp_cfg(template_channels: Vec<ChannelConfig>) -> DeviceConfig {
         register_expires_secs: 3_600,
         heartbeat_interval_secs: 30,
         heartbeat_fail_threshold: 3,
+        catalog_page_size: None,
         channels: template_channels,
         device_info: DeviceInfo {
             device_name: "UVP-Sim-Desktop".into(),

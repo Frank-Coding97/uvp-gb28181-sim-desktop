@@ -2656,6 +2656,7 @@ async fn start_device(
         register_expires_secs: resolved.device.register_expires_secs,
         heartbeat_interval_secs: resolved.device.heartbeat_interval_secs,
         heartbeat_fail_threshold: resolved.device.heartbeat_fail_threshold,
+        catalog_page_size: resolved.device.catalog_page_size,
         channels: vec![ChannelConfig {
             channel_id,
             name: resolved.device.channel_name.clone(),

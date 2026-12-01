@@ -135,6 +135,8 @@ pub struct DeviceConfig {
     pub heartbeat_interval_secs: u64,
     /// 连续心跳失败多少次后触发重注册。
     pub heartbeat_fail_threshold: u32,
+    /// Catalog 查询响应每包目录项上限；None 为自动分包，不影响订阅通知。
+    pub catalog_page_size: Option<u32>,
     /// 通道列表(目录查询应答用)。
     pub channels: Vec<ChannelConfig>,
     /// 设备信息(DeviceInfo 查询应答用)。
@@ -3464,6 +3466,14 @@ impl DeviceSimulator {
         let mut pages = Vec::new();
         let mut current = Vec::new();
         for item in items {
+            if self
+                .config
+                .catalog_page_size
+                .is_some_and(|size| current.len() >= size as usize)
+                && !current.is_empty()
+            {
+                pages.push(response(device_id, sn, total, std::mem::take(&mut current)));
+            }
             current.push(item);
             let candidate = response(device_id, sn, total, current.clone());
             if fits(&candidate)? {
@@ -5412,6 +5422,7 @@ mod tests {
             register_expires_secs: 3_600,
             heartbeat_interval_secs: 60,
             heartbeat_fail_threshold: 3,
+            catalog_page_size: None,
             channels: vec![],
             device_info: DeviceInfo {
                 device_name: "Test Device".into(),
@@ -6740,6 +6751,102 @@ y=0100000099\r\n";
         )));
         assert!(notify_xml.contains(&format!("<ParentID>{root_id}/{}</ParentID>", nested_org.id)));
         assert!(notify_xml.contains(&format!("<BusinessGroupID>{}</BusinessGroupID>", group.id)));
+    }
+
+    #[test]
+    fn catalog条数上限与字节预算共同生效() {
+        use gb28181_protocol::manscdp::CatalogItem;
+        for version in [common::GbVersion::V2016, common::GbVersion::V2022] {
+            let mut cfg = test_cfg("127.0.0.1", 5060);
+            cfg.gb_version = version;
+            cfg.catalog_page_size = Some(1);
+            let sim = DeviceSimulator::new(cfg.clone());
+            sim.load_catalog_template("nvr-8ch");
+            let query = gb28181_protocol::manscdp::Query::parse(&format!(
+                "<Query><CmdType>Catalog</CmdType><SN>99</SN><DeviceID>{}</DeviceID></Query>",
+                cfg.device_id
+            ))
+            .unwrap();
+            let packets = sim.handle_query_packets(&query).unwrap();
+            assert_eq!(packets.len(), 11);
+            let mut ids = std::collections::HashSet::new();
+            for xml in packets {
+                assert!(xml.contains("<SN>99</SN>"));
+                assert!(xml.contains("<SumNum>11</SumNum>"));
+                assert_eq!(xml.matches("<Item>").count(), 1);
+                let item = xml.split("<Item>").nth(1).unwrap();
+                let id = item
+                    .split("<DeviceID>")
+                    .nth(1)
+                    .unwrap()
+                    .split("</DeviceID>")
+                    .next()
+                    .unwrap();
+                assert!(ids.insert(id.to_string()));
+            }
+            assert_eq!(ids.len(), 11);
+
+            let items: Vec<_> = (0..5)
+                .map(|n| CatalogItem {
+                    device_id: format!("3402000000132000000{n}"),
+                    name: "camera".into(),
+                    manufacturer: None,
+                    model: None,
+                    civil_code: None,
+                    address: None,
+                    parental: None,
+                    parent_id: None,
+                    business_group_id: None,
+                    status: "ON".into(),
+                    security_level_code: None,
+                    ip_address: None,
+                    port: None,
+                })
+                .collect();
+            cfg.catalog_page_size = Some(2);
+            let sim = DeviceSimulator::new(cfg);
+            let pages = sim
+                .catalog_responses_by_udp_budget(
+                    sim.config().device_id.as_str(),
+                    99,
+                    items.clone(),
+                    usize::MAX,
+                    usize::MAX,
+                )
+                .unwrap();
+            assert_eq!(
+                pages
+                    .iter()
+                    .map(|p| p.device_list.as_ref().unwrap().num)
+                    .collect::<Vec<_>>(),
+                vec![2, 2, 1]
+            );
+            let one_size =
+                builder::encode_xml_body(&pages[2].to_xml().unwrap(), sim.config().signaling_encoding)
+                    .len();
+            let pages = sim
+                .catalog_responses_by_udp_budget(
+                    sim.config().device_id.as_str(),
+                    99,
+                    items,
+                    one_size,
+                    usize::MAX,
+                )
+                .unwrap();
+            assert_eq!(pages.len(), 5, "字节预算可以在条数上限前拆包");
+            let empty = sim
+                .catalog_responses_by_udp_budget(
+                    sim.config().device_id.as_str(),
+                    99,
+                    vec![],
+                    1000,
+                    1200,
+                )
+                .unwrap();
+            assert_eq!(empty.len(), 1);
+            assert_eq!(empty[0].sum_num, 0);
+            assert!(empty[0].device_list.is_none());
+        }
     }
 
     #[test]

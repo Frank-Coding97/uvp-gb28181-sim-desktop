@@ -56,6 +56,8 @@ export interface DeviceSettings {
   register_expires_secs: number;
   heartbeat_interval_secs: number;
   heartbeat_fail_threshold: number;
+  /** null 为自动分包；整数为 Catalog 查询响应每包的目录项上限。 */
+  catalog_page_size: number | null;
 }
 
 export interface NetworkSettings {

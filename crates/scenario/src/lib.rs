@@ -239,6 +239,7 @@ impl Scenario for LinearScenario {
                 register_expires_secs: 3_600,
                 heartbeat_interval_secs: self.heartbeat_interval_secs,
                 heartbeat_fail_threshold: 3,
+                catalog_page_size: None,
                 channels,
                 device_info: DeviceInfo {
                     device_name: format!("{}-{}", self.device_info.device_name, i),
