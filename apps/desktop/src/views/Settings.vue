@@ -69,6 +69,7 @@ const props = defineProps<{ section: SettingKey }>();
 
 // 构建期注入（见 vite.config.ts），与安装包版本号同源，不要改成硬编码。
 const appVersion = __APP_VERSION__;
+const appName = __APP_NAME__;
 
 const settings = [
   { key: "device" as const, icon: "◈", title: "设备配置", description: "设备身份、注册周期与出厂信息" },
@@ -842,7 +843,7 @@ function setBindMode(mode: BindMode) {
         </section>
 
         <section v-else-if="activeKey === 'about'" class="settings-section about-section">
-          <div class="about-hero"><div class="about-logo">UVP</div><div><h2>GB28181 Sim</h2><p>国标设备模拟 · 压力测试</p></div></div>
+          <div class="about-hero"><div class="about-logo">UVP</div><div><h2>{{ appName }}</h2><p>国标设备模拟 · 压力测试</p></div></div>
           <div class="about-grid"><div><span>版本</span><strong>v{{ appVersion }}</strong></div><div><span>协议</span><strong>GB/T 28181-2016 / 2022</strong></div><div><span>桌面框架</span><strong>Tauri 2 + Vue 3</strong></div><div><span>配置真相源</span><strong>Rust ConfigStore</strong></div></div>
 
           <div class="update-card">

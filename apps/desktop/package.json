@@ -1,9 +1,9 @@
 {
-  "name": "uvp-gb28181-desktop",
+  "name": "uvp-gb28181-sim-desktop",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.4.1",
   "type": "module",
-  "description": "UVP GB28181 桌面端模拟器 + 压力测试工具",
+  "description": "UVP GB28181 Sim Desktop模拟器 + 压力测试工具",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",

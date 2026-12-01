@@ -20,7 +20,7 @@ const SECRET_HEADERS: [&str; 2] = ["authorization", "proxy-authorization"];
 /// 头部固定写明脱敏事实与不可恢复性，避免接收方误以为拿到的是完整报文。
 pub fn render_export(tab_label: &str, exported_at: &str, blocks: &[String]) -> (String, usize) {
     let mut out = String::with_capacity(blocks.iter().map(|b| b.len() + 2).sum::<usize>() + 512);
-    out.push_str("# UVP GB28181 桌面端日志导出\n");
+    out.push_str("# UVP GB28181 Sim Desktop日志导出\n");
     out.push_str(&format!("# 导出时间: {exported_at}\n"));
     out.push_str(&format!("# 范围: {tab_label}\n"));
     out.push_str("# 脱敏: Authorization / Proxy-Authorization / Password 已替换为 ******，不可恢复\n");
@@ -226,7 +226,7 @@ mod tests {
         ];
         let (text, hits) = render_export("SIP 报文", "2026-11-06T13:50:00", &blocks);
         assert_eq!(hits, 2);
-        assert!(text.starts_with("# UVP GB28181 桌面端日志导出"));
+        assert!(text.starts_with("# UVP GB28181 Sim Desktop日志导出"));
         assert!(text.contains("不可恢复"));
         assert!(!text.contains("deadbeef"));
         assert!(!text.contains("p@ss"));

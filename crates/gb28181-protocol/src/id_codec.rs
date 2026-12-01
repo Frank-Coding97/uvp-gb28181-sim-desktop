@@ -361,9 +361,9 @@ pub fn catalog_parent_id(tree: &[CatalogNode], node: &CatalogNode) -> Option<Str
 /// 内置目录模板。据上游 CatalogTreeStore.templates 核对(single/nvr-8ch/civil-3x2/large-16ch)。
 ///
 /// - `single`:根设备 + 1 视频通道 + 1 报警通道。
-/// - `nvr-8ch`:根 + 业务分组 + 虚拟组织 + 8 视频通道。
+/// - `nvr-8ch`:根设备 + 8 个直属视频通道。
 /// - `civil-3x2`:根 + 业务分组 + 3 虚拟组织(浦东/黄浦/徐汇)各 2 通道,演示 CivilCode。
-/// - `large-16ch`:根 + 室内/室外 2 业务分组各含虚拟组织和 8 通道 + 1 报警通道挂根。
+/// - `large-16ch`:根设备 + 16 个直属视频通道 + 1 个直属报警通道。
 /// - `business-platform`:下级平台业务树,含 1 业务分组、嵌套虚拟组织和 3 视频通道。
 ///
 /// 返回节点列表(首个为根设备);`domain` 取前 10 位作 ID 前缀。
@@ -412,26 +412,12 @@ pub fn catalog_template(
     match template {
         "nvr-8ch" => {
             let mut v = vec![root()];
-            let g = group(1);
-            v.push(CatalogNode::new(
-                &g,
-                CatalogNodeType::BusinessGroup,
-                "NVR-8",
-                device_id,
-            ));
-            let o = org(1);
-            v.push(CatalogNode::new(
-                &o,
-                CatalogNodeType::VirtualOrg,
-                "默认虚拟目录",
-                &g,
-            ));
             for i in 1..=8 {
                 v.push(CatalogNode::new(
                     vid(i),
                     CatalogNodeType::VideoChannel,
                     format!("Uvp-Camera-{i}"),
-                    &o,
+                    device_id,
                 ));
             }
             v
@@ -469,52 +455,13 @@ pub fn catalog_template(
         }
         "large-16ch" => {
             let mut v = vec![root()];
-            let indoor = group(1);
-            let outdoor = group(2);
-            v.push(CatalogNode::new(
-                &indoor,
-                CatalogNodeType::BusinessGroup,
-                "室内监控",
-                device_id,
-            ));
-            v.push(CatalogNode::new(
-                &outdoor,
-                CatalogNodeType::BusinessGroup,
-                "室外监控",
-                device_id,
-            ));
-            let indoor_org = org(1);
-            let outdoor_org = org(2);
-            v.push(CatalogNode::new(
-                &indoor_org,
-                CatalogNodeType::VirtualOrg,
-                "室内虚拟目录",
-                &indoor,
-            ));
-            v.push(CatalogNode::new(
-                &outdoor_org,
-                CatalogNodeType::VirtualOrg,
-                "室外虚拟目录",
-                &outdoor,
-            ));
-            let mut ch_seq = 1u32;
-            for _ in 1..=8 {
+            for i in 1..=16 {
                 v.push(CatalogNode::new(
-                    vid(ch_seq),
+                    vid(i),
                     CatalogNodeType::VideoChannel,
-                    format!("Uvp-Camera-{ch_seq}"),
-                    &indoor_org,
+                    format!("Uvp-Camera-{i}"),
+                    device_id,
                 ));
-                ch_seq += 1;
-            }
-            for _ in 1..=8 {
-                v.push(CatalogNode::new(
-                    vid(ch_seq),
-                    CatalogNodeType::VideoChannel,
-                    format!("Uvp-Camera-{ch_seq}"),
-                    &outdoor_org,
-                ));
-                ch_seq += 1;
             }
             v.push(CatalogNode::new(
                 alarm(1),
@@ -625,20 +572,26 @@ mod tests {
 
     #[test]
     fn 目录目标只返回目标及其后代() {
-        let tree = catalog_template("large-16ch", "34020000001110000001", "Cam", "3402000000", "");
-        let indoor = tree.iter().find(|node| node.name == "室内监控").unwrap();
-        let indoor_org = tree
+        let tree = catalog_template(
+            "business-platform",
+            "34020000001110000001",
+            "Cam",
+            "3402000000",
+            "",
+        );
+        let teaching = tree.iter().find(|node| node.name == "教学楼").unwrap();
+        let classroom = tree
             .iter()
             .find(|node| {
-                node.node_type == CatalogNodeType::VirtualOrg && node.parent_id == indoor.id
+                node.node_type == CatalogNodeType::VirtualOrg && node.parent_id == teaching.id
             })
             .unwrap();
-        let selected = select_catalog_nodes(&tree, &indoor.id);
-        assert_eq!(selected.len(), 10);
-        assert_eq!(selected[0].id, indoor.id);
-        assert!(selected.iter().all(|node| node.id == indoor.id
-            || node.parent_id == indoor.id
-            || node.parent_id == indoor_org.id));
+        let selected = select_catalog_nodes(&tree, &teaching.id);
+        assert_eq!(selected.len(), 4);
+        assert_eq!(selected[0].id, teaching.id);
+        assert!(selected.iter().all(|node| node.id == teaching.id
+            || node.parent_id == teaching.id
+            || node.parent_id == classroom.id));
         assert!(select_catalog_nodes(&tree, "99999999999999999999").is_empty());
     }
 
@@ -766,12 +719,17 @@ mod tests {
         assert_eq!(single[0].node_type, CatalogNodeType::Device);
 
         let nvr = catalog_template("nvr-8ch", "34020000001110000001", "Cam", dom, "");
-        assert_eq!(nvr.len(), 11); // 根 + 分组 + 虚拟组织 + 8 通道
-        assert_eq!(nvr[1].node_type, CatalogNodeType::BusinessGroup);
-        assert!(
-            nvr.iter()
-                .any(|node| node.node_type == CatalogNodeType::VirtualOrg)
-        );
+        assert_eq!(nvr.len(), 9); // 根 + 8 个直属视频通道
+        assert_eq!(nvr[0].node_type, CatalogNodeType::Device);
+        assert_eq!(nvr[0].id, "34020000001110000001");
+        assert_eq!(nvr[0].name, "Cam");
+        assert!(nvr[1..].iter().all(|node| {
+            node.node_type == CatalogNodeType::VideoChannel
+                && node.parent_id == nvr[0].id
+                && catalog_business_group_id(&nvr, node).is_none()
+                && catalog_parent_id(&nvr, node).as_deref() == Some(nvr[0].id.as_str())
+        }));
+        validate_catalog_tree(&nvr).unwrap();
         assert!(
             nvr.iter()
                 .filter(|n| n.node_type == CatalogNodeType::VideoChannel)
@@ -784,12 +742,21 @@ mod tests {
         assert_eq!(civil[2].civil_code.as_deref(), Some("310115"));
 
         let large = catalog_template("large-16ch", "34020000001110000001", "Cam", dom, "");
-        assert_eq!(large.len(), 22); // 根 + 2 分组 + 2 虚拟组织 + 16 通道 + 1 报警
-        assert!(
-            large
-                .iter()
-                .any(|n| n.node_type == CatalogNodeType::AlarmChannel)
+        assert_eq!(large.len(), 18); // 根 + 16 个直属视频通道 + 1 个直属报警通道
+        assert_eq!(
+            large.iter().filter(|n| n.node_type == CatalogNodeType::VideoChannel).count(),
+            16
         );
+        assert_eq!(
+            large.iter().filter(|n| n.node_type == CatalogNodeType::AlarmChannel).count(),
+            1
+        );
+        assert!(large[1..].iter().all(|node| {
+            node.parent_id == large[0].id
+                && catalog_business_group_id(&large, node).is_none()
+                && catalog_parent_id(&large, node).as_deref() == Some(large[0].id.as_str())
+        }));
+        validate_catalog_tree(&large).unwrap();
 
         let business = catalog_template("business-platform", "34020000001110000001", "Cam", dom, "");
         assert_eq!(business.len(), 8); // 根 + 分组 + 3 虚拟组织 + 3 通道
@@ -840,7 +807,7 @@ mod tests {
             Some(group.id.clone())
         );
 
-        for template in ["nvr-8ch", "civil-3x2", "large-16ch"] {
+        for template in ["civil-3x2", "business-platform"] {
             let existing =
                 catalog_template(template, "34020000001110000001", "下级平台", "3402000000", "");
             for group in existing

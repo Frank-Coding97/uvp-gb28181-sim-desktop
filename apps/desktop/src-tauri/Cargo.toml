@@ -4,7 +4,7 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "UVP GB28181 桌面端(Tauri 后端)"
+description = "UVP GB28181 Sim Desktop(Tauri 后端)"
 
 [lib]
 # Tauri 2 推荐 lib + 薄 main 结构,便于移动端/测试复用。

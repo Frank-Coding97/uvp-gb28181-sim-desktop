@@ -65,16 +65,15 @@ const TARGETS = [
   {
     key: "darwin-aarch64",
     label: "macOS arm64",
-    file: `UVP-GB28181-Desktop_${version}_aarch64.app.tar.gz`,
+    file: `${tauriConf.productName.replaceAll(" ", "-")}_${version}_aarch64.app.tar.gz`,
     sigSuffix: ".app.tar.gz.sig",
   },
   {
     key: "windows-x86_64",
     label: "Windows x64",
-    // ⛔ 文件名按 productName 原样来（`UVP GB28181 Desktop`，中间是空格，不是点）。
-    //    写成 UVP.GB28181.Desktop 时清单里的直链会 404，客户端只会报「检查更新失败」。
+    // 文件名按 productName 原样来，中间是空格，不是点；直链统一编码。
     //    2026-11-12 在 52 上实跑到 bundle/nsis 才确认这个命名。
-    file: `UVP GB28181 Desktop_${version}_x64-setup.exe`,
+    file: `${tauriConf.productName}_${version}_x64-setup.exe`,
     sigSuffix: "-setup.exe.sig",
   },
 ];

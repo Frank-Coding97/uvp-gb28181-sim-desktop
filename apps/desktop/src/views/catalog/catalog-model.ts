@@ -11,7 +11,7 @@
 // - 移动端用 "/" 表达的复合 ParentID 在桌面端不可表达，导入时取末段；
 // - 保存校验以 Rust validate_catalog_tree 为准，前端做同口径预检；
 // - 移动端的父子类型白名单用于「新增/移动」候选过滤，不作为保存硬约束，
-//   以保留桌面端既有的 nvr-8ch / large-16ch 等模板（通道挂 215 分组）；
+//   以保留桌面端既有的分层目录模板；
 // - 例外：桌面端默认目录根是 设备(111)，若沿用移动端「设备 → 仅通道」的白名单，
 //   用户必须先应用「标准业务分组」模板才能建 215/216，入口过深。移动端数据层
 //   （CatalogTreeStore.isAllowedParent）本就允许 215 挂 Device/System、216 挂
@@ -149,15 +149,11 @@ function singleTemplate(ctx: TemplateContext): CatalogNode[] {
 
 function nvr8Template(ctx: TemplateContext): CatalogNode[] {
   const root = ctx.deviceId;
-  const group = templateSeq(ctx, "BusinessGroup", 1);
-  const org = templateSeq(ctx, "VirtualOrg", 1);
   const nodes: CatalogNode[] = [
     makeNode(root, "Device", ctx.deviceName, root),
-    makeNode(group, "BusinessGroup", "NVR-8", root),
-    makeNode(org, "VirtualOrg", "默认虚拟目录", group, { business_group_id: group }),
   ];
   for (let i = 1; i <= 8; i += 1) {
-    nodes.push(makeNode(templateSeq(ctx, "VideoChannel", i), "VideoChannel", `${CHANNEL_NAME_PREFIX}-${i}`, org));
+    nodes.push(makeNode(templateSeq(ctx, "VideoChannel", i), "VideoChannel", `${CHANNEL_NAME_PREFIX}-${i}`, root));
   }
   return nodes;
 }
@@ -186,25 +182,11 @@ function civil3x2Template(ctx: TemplateContext): CatalogNode[] {
 
 function large16Template(ctx: TemplateContext): CatalogNode[] {
   const root = ctx.deviceId;
-  const indoor = templateSeq(ctx, "BusinessGroup", 1);
-  const outdoor = templateSeq(ctx, "BusinessGroup", 2);
-  const indoorOrg = templateSeq(ctx, "VirtualOrg", 1);
-  const outdoorOrg = templateSeq(ctx, "VirtualOrg", 2);
   const nodes: CatalogNode[] = [
     makeNode(root, "Device", ctx.deviceName, root),
-    makeNode(indoor, "BusinessGroup", "室内监控", root),
-    makeNode(outdoor, "BusinessGroup", "室外监控", root),
-    makeNode(indoorOrg, "VirtualOrg", "室内虚拟目录", indoor, { business_group_id: indoor }),
-    makeNode(outdoorOrg, "VirtualOrg", "室外虚拟目录", outdoor, { business_group_id: outdoor }),
   ];
-  let channelSeq = 1;
-  for (let i = 1; i <= 8; i += 1) {
-    nodes.push(makeNode(templateSeq(ctx, "VideoChannel", channelSeq), "VideoChannel", `${CHANNEL_NAME_PREFIX}-${channelSeq}`, indoorOrg));
-    channelSeq += 1;
-  }
-  for (let i = 1; i <= 8; i += 1) {
-    nodes.push(makeNode(templateSeq(ctx, "VideoChannel", channelSeq), "VideoChannel", `${CHANNEL_NAME_PREFIX}-${channelSeq}`, outdoorOrg));
-    channelSeq += 1;
+  for (let i = 1; i <= 16; i += 1) {
+    nodes.push(makeNode(templateSeq(ctx, "VideoChannel", i), "VideoChannel", `${CHANNEL_NAME_PREFIX}-${i}`, root));
   }
   nodes.push(makeNode(templateSeq(ctx, "AlarmChannel", 1), "AlarmChannel", "总报警", root));
   return nodes;
@@ -290,7 +272,7 @@ export const CATALOG_TEMPLATES: CatalogTemplateDef[] = [
   {
     id: "nvr-8ch",
     title: "8 通道 NVR",
-    description: "设备根 + NVR 业务分组 + 8 个视频通道。桌面端扩展。",
+    description: "设备根直接挂载 8 个视频通道，不含业务分组和虚拟组织。",
     origin: "desktop",
     build: nvr8Template,
   },
@@ -304,7 +286,7 @@ export const CATALOG_TEMPLATES: CatalogTemplateDef[] = [
   {
     id: "large-16ch",
     title: "16 通道大型监控",
-    description: "室内/室外两个业务分组各 8 通道 + 1 报警通道。桌面端扩展。",
+    description: "设备根直接挂载 16 个视频通道和 1 个报警通道，不含业务分组和虚拟组织。",
     origin: "desktop",
     build: large16Template,
   },

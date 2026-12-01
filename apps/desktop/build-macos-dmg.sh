@@ -20,11 +20,13 @@ cd "$SCRIPT_DIR"
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
 VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+PRODUCT_NAME="$(node -p "require('./src-tauri/tauri.conf.json').productName")"
+ARTIFACT_NAME="${PRODUCT_NAME// /-}"
 ARCH="$(uname -m | sed 's/x86_64/x64/;s/arm64/aarch64/')"
-APP_DIR="../../target/release/bundle/macos/UVP GB28181 Desktop.app"
+APP_DIR="../../target/release/bundle/macos/${PRODUCT_NAME}.app"
 BUNDLE_DIR="../../target/release/bundle/macos"
 DMG_DIR="../../target/release/bundle/dmg"
-DMG="$DMG_DIR/UVP-GB28181-Desktop_${VERSION}_${ARCH}.dmg"
+DMG="$DMG_DIR/${ARTIFACT_NAME}_${VERSION}_${ARCH}.dmg"
 BUNDLE_MODE="${BUNDLE_FFMPEG:-1}"
 BUNDLE_SCRIPT="../../scripts/bundle-ffmpeg-macos.sh"
 CAPABILITY_SCRIPT="../../scripts/check-ffmpeg-capabilities.sh"
@@ -84,7 +86,7 @@ echo "==> 4/5 生成在线升级包（.app.tar.gz + minisign 签名）"
 # ⛔ 顺序不能挪：必须等 Swift runtime 与 FFmpeg 都塞进 .app 之后才能打这个包。
 #    官方 `tauri build --bundles app` 附带的 createUpdaterArtifacts 是在**塞 FFmpeg 之前**
 #    打的 tar，拿它当更新包，升完级的用户会没有 ffmpeg —— 点播/转封装/OSD 全部失效。
-UPDATER_ARCHIVE="$BUNDLE_DIR/UVP-GB28181-Desktop_${VERSION}_${ARCH}.app.tar.gz"
+UPDATER_ARCHIVE="$BUNDLE_DIR/${ARTIFACT_NAME}_${VERSION}_${ARCH}.app.tar.gz"
 if [ "${UVP_UPDATER:-0}" = "1" ]; then
   # 私钥三种给法：CI 传内容（TAURI_SIGNING_PRIVATE_KEY）、本机传路径、都没有就用默认路径。
   # ⛔ 不要在「已经给了私钥内容」时再塞一个默认路径：两个环境变量同时存在时 CLI 会去读路径。
@@ -119,7 +121,7 @@ fi
 echo "==> 5/5 用 hdiutil 生成 DMG"
 mkdir -p "$DMG_DIR"
 rm -f "$DMG"
-hdiutil create -volname "UVP GB28181 Desktop" \
+hdiutil create -volname "$PRODUCT_NAME" \
   -srcfolder "$APP_DIR" -ov -format UDZO "$DMG"
 
 if [ -n "${APPLE_NOTARY_PROFILE:-}" ]; then

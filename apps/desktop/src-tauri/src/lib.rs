@@ -929,7 +929,7 @@ fn camera_capture_guidance(message: &str) -> String {
         || normalized.contains("tcc")
     {
         return format!(
-            "[camera_permission_denied] 摄像头权限未授权。请前往“系统设置 → 隐私与安全性 → 摄像头”，允许 UVP GB28181 Sim，然后回到首页重新注册设备。原始错误：{message}"
+            "[camera_permission_denied] 摄像头权限未授权。请前往“系统设置 → 隐私与安全性 → 摄像头”，允许 UVP GB28181 Sim Desktop，然后回到首页重新注册设备。原始错误：{message}"
         );
     }
     if normalized.contains("device or resource busy")

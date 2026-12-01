@@ -1,4 +1,4 @@
-# UVP GB28181 Desktop —— Cargo workspace 根清单
+# UVP GB28181 Sim Desktop —— Cargo workspace 根清单
 #
 # 分层依赖(自下而上,禁止环依赖):
 #   common → sip-core / gb28181-protocol / media-rtp
@@ -38,7 +38,7 @@ rand = "0.8"
 
 [workspace.package]
 edition = "2021"
-version = "1.4.0"
+version = "1.4.1"
 license = "MIT"
 rust-version = "1.75"
 

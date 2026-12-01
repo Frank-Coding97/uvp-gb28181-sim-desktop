@@ -61,13 +61,55 @@ test("6 个模板全部能通过保存预检，且节点 ID 无重复", () => {
     assert.equal(new Set(nodes.map((n) => n.id)).size, nodes.length, `${tpl.id} 不应有重复 ID`);
   }
   assert.equal(byId(CATALOG_TEMPLATES, "single").build(CTX).length, 3);
-  assert.equal(byId(CATALOG_TEMPLATES, "nvr-8ch").build(CTX).length, 11);
-  assert.equal(byId(CATALOG_TEMPLATES, "large-16ch").build(CTX).length, 22);
+  assert.equal(byId(CATALOG_TEMPLATES, "nvr-8ch").build(CTX).length, 9);
+  assert.equal(byId(CATALOG_TEMPLATES, "large-16ch").build(CTX).length, 18);
   const standard = byId(CATALOG_TEMPLATES, "standard-business-group").build(CTX);
   assert.equal(standard[0].node_type, "System");
   assert.equal(standard[0].id.slice(10, 13), "200");
   assert.equal(countByType(standard, "VirtualOrg"), 2);
   assert.ok(standard.filter((n) => n.node_type === "VirtualOrg").every((n) => n.business_group_id));
+});
+
+test("8 通道 NVR 直接挂设备根，无业务分组或虚拟组织", () => {
+  const template = byId(CATALOG_TEMPLATES, "nvr-8ch");
+  for (const gbVersion of ["V2016", "V2022"]) {
+    const nodes = template.build({ ...CTX, gbVersion });
+    assert.equal(nodes.length, 9);
+    assert.equal(nodes[0].node_type, "Device");
+    assert.equal(nodes[0].id, CTX.deviceId);
+    assert.equal(nodes[0].name, CTX.deviceName);
+    assert.ok(nodes.slice(1).every((node) => node.node_type === "VideoChannel"
+      && node.parent_id === CTX.deviceId && !node.business_group_id));
+    assert.deepEqual(validateDraft(nodes), []);
+    assert.equal(new Set(nodes.map((node) => node.id)).size, 9);
+    const rows = buildTreeRows(nodes);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].children.length, 8);
+    assert.ok(rows[0].children.every((row) => !row.children?.length));
+  }
+  assert.match(template.description, /直接.*8/);
+});
+
+test("16 通道模板直接挂设备根并保留直属报警通道", () => {
+  const template = byId(CATALOG_TEMPLATES, "large-16ch");
+  for (const gbVersion of ["V2016", "V2022"]) {
+    const nodes = template.build({ ...CTX, gbVersion });
+    assert.equal(nodes.length, 18);
+    assert.equal(nodes[0].node_type, "Device");
+    assert.equal(nodes[0].id, CTX.deviceId);
+    assert.equal(countByType(nodes, "VideoChannel"), 16);
+    assert.equal(countByType(nodes, "AlarmChannel"), 1);
+    assert.ok(nodes.slice(1).every((node) => node.parent_id === CTX.deviceId && !node.business_group_id));
+    assert.equal(countByType(nodes, "BusinessGroup"), 0);
+    assert.equal(countByType(nodes, "VirtualOrg"), 0);
+    assert.deepEqual(validateDraft(nodes), []);
+    assert.equal(new Set(nodes.map((node) => node.id)).size, 18);
+    const rows = buildTreeRows(nodes);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].children.length, 17);
+    assert.ok(rows[0].children.every((row) => !row.children?.length));
+  }
+  assert.match(template.description, /直接.*16/);
 });
 
 test("business-platform 模板与 Rust catalog_template 同构：215 → 216(含嵌套) → 通道归属", () => {

@@ -66,10 +66,7 @@ test("macOS 升级包必须在 FFmpeg / Swift runtime 内嵌之后才打，否�
 test("更新清单里的 Windows 包名必须和 productName 一致，且 URL 做过编码", () => {
   const entry = manifestScript.match(/file:\s*`([^`]*_x64-setup\.exe)`/);
   assert.ok(entry, "清单脚本里找不到 Windows 安装包名");
-  assert.ok(
-    entry[1].startsWith(`${tauriConf.productName}_`),
-    `清单包名 ${entry[1]} 与 productName "${tauriConf.productName}" 不一致`,
-  );
+  assert.ok(entry[1].startsWith("${tauriConf.productName}_"), "清单包名必须从 productName 生成");
   assert.match(manifestScript, /encodeURIComponent\(file\)/, "包名含空格，直链必须编码");
 });
 

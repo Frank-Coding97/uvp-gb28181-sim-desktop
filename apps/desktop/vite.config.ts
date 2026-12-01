@@ -17,6 +17,7 @@ export default defineConfig({
   // 应用版本号，UI 各处统一引用 __APP_VERSION__，不再各自写死。
   define: {
     __APP_VERSION__: JSON.stringify(tauriConf.version),
+    __APP_NAME__: JSON.stringify(tauriConf.productName),
   },
   plugins: [
     vue(),

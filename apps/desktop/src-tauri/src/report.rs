@@ -95,7 +95,7 @@ pub fn render_html(record: &RunRecord) -> String {
     h.push_str("</style>\n</head>\n<body>\n<div class=\"page\">\n");
 
     // 页眉
-    h.push_str("<header class=\"hd\">\n<div>\n<div class=\"brand\">UVP GB28181 桌面端 · 压力测试</div>\n");
+    h.push_str("<header class=\"hd\">\n<div>\n<div class=\"brand\">UVP GB28181 Sim Desktop · 压力测试</div>\n");
     h.push_str("<h1>设备接入压力测试报告</h1>\n<div class=\"meta\">");
     let _ = write!(
         h,
@@ -453,7 +453,7 @@ pub fn render_html(record: &RunRecord) -> String {
     h.push_str("<footer>\n<p><b>判定口径</b>　注册成功率 ≥ 99.9% 为优秀,≥ 99% 为良好,≥ 95% 为需关注,低于 95% 为不达标。该阈值用于快速判断平台在本轮并发下的接入稳定性,不替代业务侧验收标准。</p>\n");
     h.push_str("<p><b>数据说明</b>　指标由压测引擎在设备注册、心跳、推流路径上实时累计;趋势图为每秒采样,长时间压测会按比例抽稀。报告不含注册密码,场景参数中的密码已替换为 ***。</p>\n");
     h.push_str("<p><b>速率口径</b>　实际注册速率 = 相邻采样点的注册次数增量 ÷ 时间差,峰值取全过程最大的一秒;它由平台响应速度和链路时延决定,不一定等于设定的爬坡速率。</p>\n");
-    h.push_str("<p class=\"gen\">本报告由 UVP GB28181 桌面端自动生成 · 可导出为 PDF 后归档</p>\n</footer>\n</div>\n");
+    h.push_str("<p class=\"gen\">本报告由 UVP GB28181 Sim Desktop自动生成 · 可导出为 PDF 后归档</p>\n</footer>\n</div>\n");
 
     h.push_str(TIME_SCRIPT);
     h.push_str("</body>\n</html>\n");

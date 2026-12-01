@@ -6116,7 +6116,7 @@ y=0100000099\r\n";
             .await
             .unwrap();
 
-        while item_count < 11 {
+        while item_count < 9 {
             let packet = tokio::time::timeout(std::time::Duration::from_secs(1), responses.recv())
                 .await
                 .expect("后续 Catalog Response 超时")
@@ -6126,7 +6126,7 @@ y=0100000099\r\n";
             };
             let body = builder::decode_xml_body(&request.body, sim.config().signaling_encoding);
             assert!(body.contains("<SN>1000</SN>"));
-            assert!(body.contains("<SumNum>11</SumNum>"));
+            assert!(body.contains("<SumNum>9</SumNum>"));
             item_count += body.matches("<Item>").count();
             packet_count += 1;
             platform_tp
@@ -6138,7 +6138,7 @@ y=0100000099\r\n";
                 .unwrap();
         }
 
-        assert_eq!(item_count, 11);
+        assert_eq!(item_count, 9);
         assert!(packet_count > 1);
         assert!(answer_task.await.unwrap().unwrap());
     }
@@ -6537,11 +6537,17 @@ y=0100000099\r\n";
         };
         let packets = sim.handle_query_packets(&q).unwrap();
         let xml = packets.join("");
-        // 查询设备编码返回设备本身及其后代:根 + 业务分组 + 虚拟组织 + 8 视频通道。
-        assert_eq!(xml.matches("<Item>").count(), 11);
-        assert!(xml.contains("<Name>NVR-8</Name>"));
+        // NVR 查询只返回根设备及其 8 个直属视频通道。
+        assert_eq!(xml.matches("<Item>").count(), 9);
+        assert!(!xml.contains("<Name>NVR-8</Name>"));
+        assert!(!xml.contains("<BusinessGroupID>"));
+        assert_eq!(
+            xml.matches(&format!("<ParentID>{}</ParentID>", sim.config().device_id))
+                .count(),
+            8
+        );
         assert!(xml.contains("<Name>Uvp-Camera-1</Name>"));
-        assert!(xml.contains("<Parental>1</Parental>")); // 业务分组
+        assert!(xml.contains("<Parental>1</Parental>")); // 根设备
         assert!(xml.contains("<Parental>0</Parental>")); // 视频通道
 
         // CRUD:新增一个通道 → 树 +1;删除 → 复原。
@@ -6558,9 +6564,37 @@ y=0100000099\r\n";
     }
 
     #[test]
+    fn 十六通道模板应答均直属根设备() {
+        for version in [common::GbVersion::V2016, common::GbVersion::V2022] {
+            let mut config = test_cfg("127.0.0.1", 5060);
+            config.gb_version = version;
+            let sim = DeviceSimulator::new(config);
+            sim.load_catalog_template("large-16ch");
+            let query = gb28181_protocol::manscdp::Query::parse(&format!(
+                "<Query><CmdType>Catalog</CmdType><SN>16</SN><DeviceID>{}</DeviceID></Query>",
+                sim.config().device_id
+            ))
+            .unwrap();
+            let packets = sim.handle_query_packets(&query).unwrap();
+            assert!(packets.iter().all(|xml| xml.contains("<SumNum>18</SumNum>")));
+            let xml = packets.join("");
+            assert_eq!(xml.matches("<Item>").count(), 18);
+            assert_eq!(xml.matches("<Parental>0</Parental>").count(), 17);
+            assert_eq!(
+                xml.matches(&format!("<ParentID>{}</ParentID>", sim.config().device_id))
+                    .count(),
+                17
+            );
+            assert!(!xml.contains("<BusinessGroupID>"));
+            assert!(xml.contains("<Name>Uvp-Camera-16</Name>"));
+            assert!(xml.contains("<Name>总报警</Name>"));
+        }
+    }
+
+    #[test]
     fn catalog查询按目标子树应答并记录活动() {
         let sim = DeviceSimulator::new(test_cfg("127.0.0.1", 5060));
-        sim.load_catalog_template("nvr-8ch");
+        sim.load_catalog_template("business-platform");
         let group = sim
             .catalog_tree()
             .into_iter()
@@ -6586,14 +6620,14 @@ y=0100000099\r\n";
         assert!(
             packets
                 .iter()
-                .all(|xml| xml.contains("<SumNum>10</SumNum>"))
+                .all(|xml| xml.contains("<SumNum>7</SumNum>"))
         );
         assert_eq!(
             packets
                 .iter()
                 .map(|xml| xml.matches("<Item>").count())
                 .sum::<usize>(),
-            10
+            7
         );
         assert!(
             packets
@@ -6602,7 +6636,7 @@ y=0100000099\r\n";
         );
         let activity = sim.catalog_activity().unwrap();
         assert_eq!(activity.target_id, group.id);
-        assert_eq!(activity.result_count, 10);
+        assert_eq!(activity.result_count, 7);
         assert_eq!(activity.packet_count, packets.len());
     }
 
@@ -6768,11 +6802,11 @@ y=0100000099\r\n";
             ))
             .unwrap();
             let packets = sim.handle_query_packets(&query).unwrap();
-            assert_eq!(packets.len(), 11);
+            assert_eq!(packets.len(), 9);
             let mut ids = std::collections::HashSet::new();
             for xml in packets {
                 assert!(xml.contains("<SN>99</SN>"));
-                assert!(xml.contains("<SumNum>11</SumNum>"));
+                assert!(xml.contains("<SumNum>9</SumNum>"));
                 assert_eq!(xml.matches("<Item>").count(), 1);
                 let item = xml.split("<Item>").nth(1).unwrap();
                 let id = item
@@ -6784,7 +6818,7 @@ y=0100000099\r\n";
                     .unwrap();
                 assert!(ids.insert(id.to_string()));
             }
-            assert_eq!(ids.len(), 11);
+            assert_eq!(ids.len(), 9);
 
             let items: Vec<_> = (0..5)
                 .map(|n| CatalogItem {
@@ -6877,7 +6911,7 @@ y=0100000099\r\n";
             };
 
             let packets = sim.handle_query_packets(&q).unwrap();
-            assert!(packets.len() > 1, "11 个目录项不应继续塞进一个 UDP MESSAGE");
+            assert!(packets.len() > 1, "9 个目录项不应继续塞进一个 UDP MESSAGE");
 
             let mut item_count = 0usize;
             for xml in &packets {
@@ -6889,7 +6923,7 @@ y=0100000099\r\n";
                     MAX_BODY_BYTES
                 );
                 assert!(xml.contains("<SN>99</SN>"));
-                assert!(xml.contains("<SumNum>11</SumNum>"));
+                assert!(xml.contains("<SumNum>9</SumNum>"));
                 item_count += xml.matches("<Item>").count();
 
                 let request = builder::message_xml(
@@ -6908,10 +6942,10 @@ y=0100000099\r\n";
                     MAX_UDP_PAYLOAD_BYTES
                 );
             }
-            assert_eq!(item_count, 11);
+            assert_eq!(item_count, 9);
 
             let activity = sim.catalog_activity().unwrap();
-            assert_eq!(activity.result_count, 11);
+            assert_eq!(activity.result_count, 9);
             assert_eq!(activity.packet_count, packets.len());
         }
     }

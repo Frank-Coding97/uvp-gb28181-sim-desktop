@@ -42,6 +42,7 @@ const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 const router = useRouter();
 // 构建期注入（见 vite.config.ts），与 Tauri 打包用的版本号同源。
 const appVersion = __APP_VERSION__;
+const appName = __APP_NAME__;
 
 function icon(comp: any) {
   return () => h(NIcon, null, { default: () => h(comp) });
@@ -432,7 +433,7 @@ const themeOverrides = {
                   <img :src="appIconUrl" alt="UVP" />
                 </div>
                 <div>
-                  <div class="brand-title">GB28181 Sim</div>
+                  <div class="brand-title">{{ appName }}</div>
                   <div class="brand-sub">国标设备模拟 · 压测</div>
                 </div>
               </div>
@@ -558,6 +559,7 @@ const themeOverrides = {
   display: flex; flex-direction: column;
 }
 .brand { display: flex; align-items: center; gap: 12px; padding: 20px 20px 18px; }
+.brand > div:last-child { flex: 1; min-width: 0; }
 .brand-logo {
   width: 38px; height: 38px; border-radius: 10px; flex: 0 0 auto;
   overflow: hidden;
@@ -567,7 +569,7 @@ const themeOverrides = {
   box-shadow: 0 4px 12px var(--accent-glow);
 }
 .brand-logo img { width: 38px; height: 38px; display: block; }
-.brand-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+.brand-title { max-width: 142px; font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--text-primary); }
 .brand-sub { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
 .sidebar-footer {
   margin-top: auto; padding: 14px 20px; font-size: 11px;

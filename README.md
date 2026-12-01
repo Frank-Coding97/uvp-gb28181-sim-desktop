@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="apps/desktop/src/assets/app-icon.svg" alt="UVP GB28181 Desktop" width="112"/>
+<img src="apps/desktop/src/assets/app-icon.svg" alt="UVP GB28181 Sim Desktop" width="112"/>
 
-# UVP GB28181 Desktop
+# UVP GB28181 Sim Desktop
 
 **把一台电脑变成一台（或一万台）GB/T 28181 国标摄像机**
 
@@ -27,7 +27,7 @@
 - 安装包：[GitHub Releases](https://github.com/Frank-Coding97/uvp-gb28181-sim-desktop/releases/latest) · [Gitee Releases](https://gitee.com/Frank-Coding/uvp-gb28181-sim-desktop/releases)
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="UVP GB28181 Desktop 首页：设备运行状态、SIP 接入配置与本地预览" width="100%">
+  <img src="docs/screenshots/dashboard.png" alt="UVP GB28181 Sim Desktop 首页：设备运行状态、SIP 接入配置与本地预览" width="100%">
 </p>
 
 ## 目录
@@ -54,7 +54,7 @@
 
 **UVP（Unified Video Platform，统一视频接入平台）** 是一套面向公共安全 / 智慧城市场景的国标视频接入平台，负责把海量前端摄像头通过 GB/T 28181 协议统一接入、管理与分发。
 
-**UVP GB28181 Desktop** 是这套生态里的桌面端工具：把一台普通电脑模拟成 GB/T 28181 下级设备（IPC），注册到任意国标上级平台做联调；再往上一步，把这一台扩展成成千上万台虚拟设备，用来测上级平台到底扛不扛得住。
+**UVP GB28181 Sim Desktop** 是这套生态里的桌面端工具：把一台普通电脑模拟成 GB/T 28181 下级设备（IPC），注册到任意国标上级平台做联调；再往上一步，把这一台扩展成成千上万台虚拟设备，用来测上级平台到底扛不扛得住。
 
 > 与手机端模拟器不同，桌面端面向的是**办公室和机房里的长时间联调**：屏幕大、能抓完整 SIP 报文、能跑万级并发、能把压测结果导出来做报告。协议与压测逻辑全部用 Rust 写在引擎里，Vue 界面只负责展示与操作。
 
@@ -74,7 +74,7 @@
 
 现场要接的是几千、几万台设备。上级平台在 10 台设备时一切正常，到了 5000 台并发注册、心跳、目录应答、RTP 推流时会怎样？注册成功率往下掉的拐点在哪？失败是超时、平台拒绝还是本机端口耗尽？这些很难靠手工开几台真机测出来，而市面上能批量造设备的工具大多闭源、日志薄弱、只做信令不做媒体。
 
-| 现有工具的常见短板 | UVP GB28181 Desktop 的回答 |
+| 现有工具的常见短板 | UVP GB28181 Sim Desktop 的回答 |
 | --- | --- |
 | 全部闭源，兼容性问题只能干等 | 完全开源，SIP / MANSCDP / RTP 各层可自行改 |
 | 只看得到「成功 / 失败」，看不到报文 | SIP 信令实时追踪，每条消息结构化可查 |
@@ -106,7 +106,7 @@
 | --- | --- | --- |
 | [UVP-GB28181](https://github.com/Frank-Coding97/uvp-gb28181) | 国标上级平台（服务端） | 需要一套能接入、管理、分发视频的平台，或需要验证平台侧功能 |
 | [UVP GB28181 Sim](https://github.com/Frank-Coding97/uvp-gb28181-sim) | 手机端单设备模拟器（Android / iOS） | 手边只有手机、出差现场，先跑通一条注册 → 点播 → 回放链路 |
-| **UVP GB28181 Desktop**（本项目） | 桌面端单设备模拟器 + 万级压测工具 | 办公室 / 机房里长时间联调、抠协议细节、测平台承载上限 |
+| **UVP GB28181 Sim Desktop**（本项目） | 桌面端单设备模拟器 + 万级压测工具 | 办公室 / 机房里长时间联调、抠协议细节、测平台承载上限 |
 
 三者都遵循同一套 GB/T 28181 协议语义，可以互相注册联调：拿本项目的虚拟设备注册到 UVP-GB28181，或直接对接 WVP-Pro、EasyGBS、LiveGBS 等第三方国标平台。
 
@@ -219,8 +219,8 @@
 
 | 平台 | 安装包（以 1.0.0 为例） | 说明 |
 | --- | --- | --- |
-| Windows x64 | `UVP.GB28181.Desktop_1.0.0_x64-setup.exe` | 双击安装，FFmpeg 及依赖 DLL 已内嵌；**只发布 NSIS（exe）包**，在线升级不支持 msi |
-| macOS Apple Silicon | `UVP-GB28181-Desktop_1.0.0_aarch64.dmg` | 双击后把 app 拖进「应用程序」 |
+| Windows x64 | `UVP.GB28181.Sim.Desktop_1.0.0_x64-setup.exe` | 双击安装，FFmpeg 及依赖 DLL 已内嵌；**只发布 NSIS（exe）包**，在线升级不支持 msi |
+| macOS Apple Silicon | `UVP-GB28181-Sim-Desktop_1.0.0_aarch64.dmg` | 双击后把 app 拖进「应用程序」 |
 | Linux x86_64 | 暂无发布包 | 需自行从源码构建，FFmpeg 由系统提供，详见[已知限制](#已知限制) |
 
 首次启动会请求摄像头、麦克风、屏幕录制权限，**需要全部允许**，否则对应采集功能不可用。
@@ -229,7 +229,7 @@
 >
 > - **Windows**：SmartScreen 弹「未知发布者」时，点「更多信息」→「仍要运行」。
 > - **macOS**：「系统设置」→「隐私与安全性」→ 找到被拦下的应用点「仍要打开」。若提示「已损坏」，在终端执行
->   `xattr -dr com.apple.quarantine "/Applications/UVP GB28181 Desktop.app"` 即可。
+>   `xattr -dr com.apple.quarantine "/Applications/UVP GB28181 Sim Desktop.app"` 即可。
 
 ### 5 分钟联调（配 UVP-GB28181 上级平台）
 
