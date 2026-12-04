@@ -21,7 +21,7 @@
 ---
 
 - 官网：<https://uvplatform.com/>
-- 当前版本：`1.0.0`（真源 `apps/desktop/src-tauri/tauri.conf.json`）
+- 当前版本：`1.4.2`（真源 `apps/desktop/src-tauri/tauri.conf.json`）
 - 许可证：MIT
 - 代码托管：[GitHub](https://github.com/Frank-Coding97/uvp-gb28181-sim-desktop) · [Gitee](https://gitee.com/Frank-Coding/uvp-gb28181-sim-desktop)
 - 安装包：[GitHub Releases](https://github.com/Frank-Coding97/uvp-gb28181-sim-desktop/releases/latest) · [Gitee Releases](https://gitee.com/Frank-Coding/uvp-gb28181-sim-desktop/releases)
@@ -91,8 +91,8 @@
 
 - **单机即完整国标设备**：注册（Digest 鉴权）、心跳保活与超时重注册、网络校时、OPTIONS 探活、目录 / 设备信息 / 状态 / 录像 / 配置 / 预置位查询，一条链路全走真实协议栈。
 - **媒体能力不打折**：实时点播 INVITE / ACK / BYE / CANCEL、历史回放与回放倍速控制、录像下载、H.264 / H.265 PS 封装 RTP over UDP / TCP（含 TCP 被动模式）、H.264 + G.711A/U 音视频复合流、OSD 水印烧入实时码流。
-- **万级并发压测（差异化能力）**：内置 10 / 100 / 500 / 1000 / 10000 台快速预设，可配爬坡速率、媒体档位、真推流设备占比，并支持批量定位与报警主动上报，对上级平台持续施压。
-- **指标可解释**：注册 / 心跳 / 点播成功率曲线、TPS 滑动窗口、失败原因分类（超时、平台拒绝等），报告导出自动隐藏认证密码。
+- **万级并发压测（差异化能力）**：单机上限 10000 台（实测容量取决于本机与平台），内置 10 / 100 / 500 / 1000 / 10000 台快速预设，可配爬坡速率、媒体档位、真推流设备占比，并支持批量定位与报警主动上报，对上级平台持续施压。
+- **指标可解释**：注册 / 心跳成功率曲线、推流趋势、TPS 滑动窗口、失败原因分类（超时、平台拒绝等），报告导出自动隐藏认证密码。
 - **可视化排障**：SIP 信令实时追踪、日志分页导出、三维云台拟态摇杆（方向 / 变倍 / 预置位巡航）、通知中心。
 - **业务数据成体系**：目录管理（含 215 / 216 下级平台模板）、录像周计划、抓拍图库、报警单与报警历史，方便复现真实项目里的业务场景。
 - **协议与 UI 彻底分层**：Rust workspace 自下而上分 8 个 crate，引擎可脱离界面独立运行，为后续 CLI / 多 Agent 分布式压测留好接口。
@@ -162,7 +162,7 @@
 ### 可视化与排障
 
 - **SIP 信令实时追踪**：每条报文可查，日志按标签分页并支持导出，不用抓包猜。
-- **成功率曲线**：注册 / 心跳 / 点播趋势图 + 失败原因统计，拐点一眼可见。
+- **成功率曲线**：注册 / 心跳趋势图 + 失败原因统计，拐点一眼可见。
 - **模拟器中心**：单设备状态、云台三维朝向、点播与采集来源集中操作。
 - **通知中心**：订阅、报警、录像等运行事件统一汇总。
 - **在线升级**：启动时静默检查，关于页手动确认升级；安装包经签名校验后整包替换并自动重启。
@@ -217,10 +217,10 @@
 
 到 [GitHub Releases](https://github.com/Frank-Coding97/uvp-gb28181-sim-desktop/releases/latest) 或 [Gitee Releases](https://gitee.com/Frank-Coding/uvp-gb28181-sim-desktop/releases) 下载对应平台的安装包：
 
-| 平台 | 安装包（以 1.0.0 为例） | 说明 |
+| 平台 | 安装包（以 1.4.2 为例） | 说明 |
 | --- | --- | --- |
-| Windows x64 | `UVP.GB28181.Sim.Desktop_1.0.0_x64-setup.exe` | 双击安装，FFmpeg 及依赖 DLL 已内嵌；**只发布 NSIS（exe）包**，在线升级不支持 msi |
-| macOS Apple Silicon | `UVP-GB28181-Sim-Desktop_1.0.0_aarch64.dmg` | 双击后把 app 拖进「应用程序」 |
+| Windows x64 | `UVP.GB28181.Sim.Desktop_1.4.2_x64-setup.exe` | 双击安装，FFmpeg 及依赖 DLL 已内嵌；**只发布 NSIS（exe）包**，在线升级不支持 msi |
+| macOS Apple Silicon | `UVP-GB28181-Sim-Desktop_1.4.2_aarch64.dmg` | 双击后把 app 拖进「应用程序」 |
 | Linux x86_64 | 暂无发布包 | 需自行从源码构建，FFmpeg 由系统提供，详见[已知限制](#已知限制) |
 
 首次启动会请求摄像头、麦克风、屏幕录制权限，**需要全部允许**，否则对应采集功能不可用。
@@ -256,7 +256,7 @@ cd uvp-gb28181-*
 | 认证密码 | 与平台「SIP 接入信息」页一致 |
 | 传输 / 国标版本 | UDP / GB/T 28181-2022 |
 
-保存后到「模拟器中心」启动设备，平台侧应能看到设备上线；再点播通道即可走通 INVITE → 推流 → 出画。单设备跑通后，直接在「压力测试」页把设备数拉到 100 / 1000 / 10000，就能测这套平台自己的承载上限。
+保存后到「模拟器中心」启动设备，平台侧应能看到设备上线；再点播通道即可走通 INVITE → 推流 → 出画。单设备跑通后，直接在「压力测试」页把设备数从 100 / 1000 逐步拉到 10000（单机上限），看成功率从哪一档开始掉，以此摸这套平台自己的承载上限。
 
 > 本工具走的是国标标准协议，也可以对接 WVP-Pro、EasyGBS、LiveGBS 等第三方上级平台，参数按对方控制台填写即可。
 
@@ -400,12 +400,12 @@ uvp-gb28181-sim-desktop/
 
   ```bash
   node scripts/set-version.mjs            # 查看当前版本
-  node scripts/set-version.mjs 1.0.0      # 升版，一次同步所有副本
+  node scripts/set-version.mjs 1.4.2      # 升版，一次同步所有副本
   ```
 
 - CI 在 `main` / `develop` 的 push 与 PR 上跑 `cargo fmt --check`、clippy、workspace 测试，并构建 macOS / Linux / Windows 三平台安装包。
 - 推送 `v*` tag 会触发 Release 发布；仓库同时维护 GitHub 与 Gitee 两个远程，发版需两边同步。
-- 版本基线为 `1.0.0`，各版本变更见 Releases 页面。
+- 版本基线为 `1.4.2`，各版本变更见 Releases 页面。
 
 ### 在线升级
 
